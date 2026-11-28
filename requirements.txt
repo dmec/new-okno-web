@@ -1,0 +1,4 @@
+psutil
+requests
+speedtest-cli
+tplinkrouterc6u

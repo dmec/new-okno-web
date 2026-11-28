@@ -1,0 +1,12 @@
+{
+  "router": {
+    "host": "",
+    "username": "admin",
+    "password": ""
+  },
+  "hosts": [],
+  "anydesk": [],
+  "vpn": [],
+  "ping_targets": {},
+  "dns_presets": []
+}

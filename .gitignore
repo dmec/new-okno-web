@@ -1,0 +1,12 @@
+# Deny by default: only the reviewed project files below are publishable.
+/*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/config.example.json
+!/server.py
+!/ai.py
+!/start.bat
+!/static/
+/static/*
+!/static/index.html
