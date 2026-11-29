@@ -1,8 +1,13 @@
-import json, os, random, re, socket, struct, subprocess, threading, time
+import ipaddress, json, os, random, re, socket, struct, subprocess, tempfile, threading, time, uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from html.parser import HTMLParser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 import psutil
+import requests
+import news
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8765
@@ -134,6 +139,194 @@ def ping_services():
     for (g, t), m in zip(flat, ms):
         out.setdefault(g, []).append({"name": t["name"], "host": t["host"], "ms": m})
     return out
+
+
+SERVICE_SOURCES = {
+    "discord.com": ("Discord Status (официальный)", "https://discordstatus.com/", True),
+    "www.epicgames.com": ("Epic Games Status (официальный, все продукты Epic)", "https://status.epicgames.com/", True),
+    "www.twitch.tv": ("Twitch Status (официальный)", "https://status.twitch.com/", True),
+    "www.reddit.com": ("Reddit Status (официальный)", "https://www.redditstatus.com/", True),
+    "store.steampowered.com": ("SteamStat (неофициальный, вся платформа Steam)", "https://steamstat.us/", False),
+    "api.steampowered.com": ("SteamStat (неофициальный, вся платформа Steam)", "https://steamstat.us/", False),
+    "steamcommunity.com": ("SteamStat (неофициальный, вся платформа Steam)", "https://steamstat.us/", False),
+    "www.dota2.com": ("SteamStat (неофициальный, включая Dota 2)", "https://steamstat.us/", False),
+    "www.counter-strike.net": ("SteamStat (неофициальный, включая Counter-Strike)", "https://steamstat.us/", False),
+    "www.faceit.com": ("FACEIT Status (официальный)", "https://www.faceitstatus.com/", False),
+    "www.riotgames.com": ("Riot Games Service Status (официальный)", "https://status.riotgames.com/", False),
+    "www.xbox.com": ("Xbox Status (официальный)", "https://support.xbox.com/en-US/xbox-live-status", False),
+    "www.playstation.com": ("PlayStation Service Status (официальный)", "https://status.playstation.com/", False),
+    "www.youtube.com": ("StatusGator: YouTube (неофициальный)", "https://statusgator.com/services/youtube", False),
+    "telegram.org": ("StatusGator: Telegram (неофициальный)", "https://statusgator.com/services/telegram", False),
+    "www.instagram.com": ("StatusGator: Instagram (неофициальный)", "https://statusgator.com/services/instagram", False),
+    "web.whatsapp.com": ("StatusGator: WhatsApp (неофициальный)", "https://statusgator.com/services/whatsapp", False),
+    "vk.com": ("StatusGator (неофициальный, найдите VK на сайте)", "https://statusgator.com/", False),
+    "www.tiktok.com": ("StatusGator (неофициальный, найдите TikTok на сайте)", "https://statusgator.com/", False),
+    "x.com": ("StatusGator (неофициальный, найдите X на сайте)", "https://statusgator.com/", False),
+    "www.facebook.com": ("StatusGator (неофициальный, найдите Facebook на сайте)", "https://statusgator.com/", False),
+    "www.blizzard.com": ("StatusGator (неофициальный, найдите Battle.net на сайте)", "https://statusgator.com/", False),
+    "www.ea.com": ("StatusGator (неофициальный, найдите EA на сайте)", "https://statusgator.com/", False),
+}
+
+
+def service_status(host):
+    source = SERVICE_SOURCES.get(host)
+    if source is None:
+        return {"available": False, "message": "Для этого сервиса источник подробностей не настроен.",
+                "source": None, "url": None}
+    label, url, has_api = source
+    result = {"available": False, "source": label, "url": url}
+    if not has_api:
+        result["message"] = "Подробности внутри панели недоступны. Проверьте источник по ссылке; он может требовать проверку доступа."
+        return result
+    try:
+        response = requests.get(url + "api/v2/summary.json", timeout=(3, 5), allow_redirects=False)
+        if response.status_code != 200:
+            raise ValueError("Unexpected status code")
+        data = response.json()
+        if (not isinstance(data, dict) or not isinstance(data.get("page"), dict)
+                or not isinstance(data.get("status"), dict) or not isinstance(data.get("incidents"), list)
+                or not isinstance(data.get("components"), list)
+                or not isinstance(data["status"].get("indicator"), str)
+                or not all(isinstance(item, dict) for item in data["incidents"])
+                or not all(isinstance(item, dict) for item in data["components"])):
+            raise ValueError("Unexpected status response")
+        incidents = []
+        for incident in data["incidents"][:10]:
+            updates = incident.get("incident_updates") or []
+            update = updates[0] if updates and isinstance(updates[0], dict) else {}
+            incidents.append({"name": str(incident.get("name") or "Инцидент")[:300],
+                              "status": str(incident.get("status") or "unknown")[:80],
+                              "updated_at": incident.get("updated_at"),
+                              "details": str(update.get("body") or "Подробности не опубликованы.")[:2000]})
+        components = [{"name": str(c.get("name") or "Компонент")[:200],
+                       "status": str(c.get("status"))[:80]}
+                      for c in data["components"]
+                      if isinstance(c, dict) and c.get("status") not in (None, "operational")][:15]
+        result.update(available=True, checked_at=datetime.now(timezone.utc).isoformat(),
+                      updated_at=data["page"].get("updated_at"),
+                      indicator=data["status"].get("indicator"), incidents=incidents, components=components)
+    except (requests.RequestException, ValueError, TypeError, AttributeError):
+        result["message"] = "Не удалось получить подробности от источника. Статус и причина неизвестны; попробуйте позже."
+    return result
+
+
+ALFA_EXCHANGE_URL = "https://www.alfabank.by/exchange/digital/"
+
+
+class AlfaExchangeParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.payload = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("data-component") == "VExchange":
+            if self.payload is not None or not attrs.get("data-initial"):
+                raise ValueError("Invalid exchange component")
+            self.payload = json.loads(attrs["data-initial"])
+
+
+def alfa_exchange_payload(html):
+    parser = AlfaExchangeParser()
+    parser.feed(html)
+    if not isinstance(parser.payload, dict):
+        raise ValueError("Exchange component not found")
+    return parser.payload
+
+
+def parse_alfa_exchange(html):
+    groups = alfa_exchange_payload(html)["exchange"]["data"]
+    if not isinstance(groups, list) or not groups:
+        raise ValueError("No exchange groups")
+    result = []
+    for group in groups:
+        title = group["title"]
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("Missing rate type")
+        versions = []
+        for item in group["initialItems"]:
+            for entry in item["currenciesData"]:
+                updated = datetime.strptime(entry["date"], "%Y-%m-%d %H:%M:%S")
+                versions.append((updated, entry))
+        if not versions:
+            raise ValueError("Missing rate date")
+        updated, latest = max(versions, key=lambda version: version[0])
+        rows = []
+        for item in latest["value"]["cash"]:
+            currency = item.get("icon")
+            if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+                continue
+            unit = str(item["title"])
+            if not unit.isdigit() or int(unit) <= 0:
+                raise ValueError("Invalid currency unit")
+            values = []
+            for field in ("purchase", "sell"):
+                raw = item[field]["value"]
+                if raw is None:
+                    values.append(None)
+                    continue
+                price = str(raw)
+                try:
+                    if not re.fullmatch(r"\d+(?:\.\d+)?", price) or Decimal(price) <= 0:
+                        raise ValueError("Invalid exchange rate")
+                except InvalidOperation as exc:
+                    raise ValueError("Invalid exchange rate") from exc
+                values.append(price)
+            rows.append({"currency": currency, "unit": int(unit), "buy": values[0], "sell": values[1]})
+        if rows:
+            result.append({"type": title.strip(), "updated_at": updated.strftime("%d.%m.%Y %H:%M"), "rates": rows})
+    if not result:
+        raise ValueError("No currency rates")
+    return result
+
+
+def parse_alfa_converter(html):
+    calculator = alfa_exchange_payload(html)["calculator"]["calculatorData"]
+    currencies = [entry["value"] for entry in calculator["currencies"]]
+    if (len(currencies) < 2 or len(set(currencies)) != len(currencies)
+            or not all(isinstance(code, str) and re.fullmatch(r"[A-Z]{3}", code) for code in currencies)):
+        raise ValueError("Invalid converter currencies")
+    sources = [entry for entry in calculator["ratesItems"] if entry.get("code") == "ALFACLICK"]
+    if len(sources) != 1:
+        raise ValueError("Digital bank converter not found")
+    rates = {}
+    for source, targets in sources[0]["rates"].items():
+        if source not in currencies or not isinstance(targets, dict):
+            raise ValueError("Invalid converter source")
+        rates[source] = {}
+        for target, entry in targets.items():
+            if target not in currencies or target == source:
+                raise ValueError("Invalid converter target")
+            value = str(entry["value"])
+            try:
+                rate = Decimal(value)
+                if not rate.is_finite() or rate <= 0:
+                    raise ValueError("Invalid conversion rate")
+            except InvalidOperation as exc:
+                raise ValueError("Invalid conversion rate") from exc
+            rates[source][target] = value
+    if not any(rates.values()):
+        raise ValueError("No conversion rates")
+    last_updated = calculator["lastUpdated"]
+    updated = datetime.strptime(last_updated["data"] + " " + last_updated["time"], "%d.%m.%Y %H:%M")
+    return {"currencies": currencies, "rates": rates, "updated_at": updated.strftime("%d.%m.%Y %H:%M")}
+
+
+def alfa_exchange():
+    result = {"source": "Альфа-Банк Беларусь", "url": ALFA_EXCHANGE_URL}
+    try:
+        response = requests.get(ALFA_EXCHANGE_URL, timeout=(3, 10), allow_redirects=False)
+        if response.status_code != 200:
+            raise ValueError("Unexpected status code")
+        result.update(available=True, groups=parse_alfa_exchange(response.text),
+                      checked_at=datetime.now(timezone.utc).isoformat())
+        try:
+            result["converter"] = parse_alfa_converter(response.text)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            result["converter_error"] = "Калькулятор банка сейчас недоступен."
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+        result.update(available=False, error="Не удалось получить курсы с официального сайта Альфа-Банка. Попробуйте позже.")
+    return result
 
 
 import sqlite3, shutil, tempfile, glob
@@ -297,13 +490,96 @@ def get_dns():
         return {"adapter": "?", "servers": []}
 
 
+def pc_dns_snapshot():
+    cmd = (
+        "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new();"
+        "$a=Get-NetIPConfiguration | Where-Object {$_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up'} | Select-Object -First 1;"
+        "if (!$a) { throw 'No active adapter with an IPv4 gateway' };"
+        "$d=Get-DnsClientServerAddress -InterfaceIndex $a.InterfaceIndex;"
+        "@{adapter=$a.InterfaceAlias; gateway=$a.IPv4DefaultGateway.NextHop; "
+        "servers=@($d | ForEach-Object {$_.ServerAddresses} | Where-Object {$_})} | ConvertTo-Json -Compress"
+    )
+    try:
+        result = subprocess.run(["powershell", "-NoProfile", "-Command", cmd], capture_output=True,
+                                text=True, timeout=15, encoding="utf-8", errors="replace", check=True)
+        snapshot = json.loads(result.stdout)
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("servers"), list):
+            raise ValueError("Invalid DNS snapshot")
+        return snapshot
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return {"adapter": None, "gateway": None, "servers": [], "error": "Не удалось прочитать DNS активного сетевого адаптера Windows."}
+
+
+def describe_dns(servers, presets, gateway=None):
+    providers = {}
+    for preset in presets:
+        for address in preset.get("servers", []):
+            try:
+                key = str(ipaddress.ip_address(address))
+            except ValueError:
+                continue
+            providers.setdefault(key, []).append(preset["name"])
+    result = []
+    for address in servers:
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            continue
+        if ip.is_unspecified:
+            continue
+        key = str(ip)
+        if gateway and key == gateway:
+            name = "Локальный DNS роутера (прокси)"
+        elif providers.get(key):
+            name = " / ".join(dict.fromkeys(providers[key]))
+        elif ip.is_private or ip.is_link_local:
+            name = "Локальный DNS, провайдер неизвестен"
+        else:
+            name = "Провайдер неизвестен"
+        result.append({"address": key, "provider": name})
+    return result
+
+
+def router_upstream_dns(cfg, gateway):
+    if not gateway:
+        return {"servers": [], "error": "Шлюз не определён. Подключитесь к сети роутера и обновите данные."}
+    router = cfg.get("router", {})
+    if not router.get("host") or not router.get("password"):
+        return {"servers": [], "error": "Укажите адрес и пароль роутера локально в config.json (router.host и router.password), затем обновите данные."}
+    host = urlparse(router["host"]).hostname
+    if host != gateway:
+        return {"servers": [], "error": "Адрес router.host в config.json не совпадает со шлюзом активного подключения. Проверьте адрес и подключение."}
+    client = None
+    try:
+        from tplinkrouterc6u import TplinkRouterProvider
+        client = TplinkRouterProvider.get_client_safe(router["host"], router["password"],
+                                                       router.get("username", "admin"), timeout=5)
+        status = client.get_ipv4_status()
+        if status.lan_ipv4_ipaddr != gateway:
+            return {"servers": [], "error": "Адрес LAN роутера не совпадает со шлюзом. Проверьте подключение."}
+        servers = [value for value in (status.wan_ipv4_pridns, status.wan_ipv4_snddns) if value and value != "0.0.0.0"]
+        if not servers:
+            return {"servers": [], "error": "Роутер не сообщил WAN DNS IPv4. Проверьте статус интернета в его веб-интерфейсе."}
+        return {"servers": servers, "error": None}
+    except Exception as exc:
+        return {"servers": [], "error": f"Не удалось прочитать WAN DNS роутера ({type(exc).__name__}). Проверьте доступ, данные входа и поддержку прошивки в config.json; либо откройте статус интернета роутера."}
+    finally:
+        if client:
+            try:
+                client.logout()
+            except Exception:
+                pass
+
+
 def dns_now():
-    pc = get_dns()
-    gw = ps("(Get-NetIPConfiguration | ? {$_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up'} | select -First 1).IPv4DefaultGateway.NextHop").strip()
-    # DNS, который роутер реально выдаёт наружу: резолвим через шлюз и сравниваем
-    router_ok = bool(gw) and dns_query(gw, "google.com") is not None
-    return {"pc": pc.get("servers", []), "adapter": pc.get("adapter"), "router": gw, "router_dns_ok": router_ok,
-            "pc_uses_router": gw in (pc.get("servers") or [])}
+    cfg = load_config()
+    pc = pc_dns_snapshot()
+    gateway = pc.get("gateway")
+    upstream = router_upstream_dns(cfg, gateway)
+    presets = cfg.get("dns_presets", [])
+    return {"adapter": pc.get("adapter"), "pc": describe_dns(pc.get("servers", []), presets, gateway),
+            "pc_error": pc.get("error"), "gateway": gateway,
+            "router": describe_dns(upstream["servers"], presets), "router_error": upstream["error"]}
 
 
 def dns_query(server, domain, timeout=1.5):
@@ -487,6 +763,15 @@ def set_dns(servers):
     return get_dns()
 
 
+def load_theme():
+    path = os.path.join(BASE, "theme.json")
+    try:
+        with open(path, encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return {}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -501,6 +786,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = self.path.split("?")[0]
+        if p == "/api/news":
+            url = parse_qs(urlparse(self.path).query).get("url", [""])[0]
+            settings_path = os.path.join(BASE, "settings.json")
+            try:
+                with open(settings_path, encoding="utf-8") as settings_file:
+                    sources = json.load(settings_file).get("news_sources", [])
+            except (OSError, ValueError):
+                return self.send_json({"available": False, "error": "Не удалось прочитать настройки источников."}, 400)
+            if not isinstance(sources, list) or url not in sources[:10]:
+                return self.send_json({"available": False, "error": "Источник не добавлен в настройках."}, 400)
+            return self.send_json(news.fetch_news(url))
         routes = {
             "/api/hosts": get_hosts, "/api/wifi": get_wifi, "/api/traffic": get_traffic,
             "/api/dns": get_dns, "/api/speedtest": lambda: speed,
@@ -513,16 +809,19 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ai": ai.public_ai,
             "/api/top": lambda: top_sites(parse_qs(urlparse(self.path).query).get("days", ["7"])[0]),
             "/api/pingtest": ping_services,
+            "/api/service-status": lambda: service_status(parse_qs(urlparse(self.path).query).get("host", [""])[0]),
+            "/api/exchange": alfa_exchange,
             "/api/events": lambda: events,
             "/api/settings": lambda: json.load(open(os.path.join(BASE, "settings.json"), encoding="utf-8")) if os.path.isfile(os.path.join(BASE, "settings.json")) else {},
-            "/api/theme": lambda: json.load(open(os.path.join(BASE, "theme.json"), encoding="utf-8")) if os.path.isfile(os.path.join(BASE, "theme.json")) else {},
+            "/api/theme": load_theme,
             "/api/connect": lambda: {"anydesk": load_config().get("anydesk", []), "vpn": load_config().get("vpn", [])},
         }
         if p in routes:
             return self.send_json(routes[p]())
         f = os.path.join(BASE, "static", "index.html" if p == "/" else p.lstrip("/"))
         if os.path.isfile(f) and os.path.abspath(f).startswith(os.path.join(BASE, "static")):
-            body = open(f, "rb").read()
+            with open(f, "rb") as static_file:
+                body = static_file.read()
             self.send_response(200)
             mt = {"html": "text/html; charset=utf-8", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
                   "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp"}.get(f.rsplit(".", 1)[-1].lower(), "application/octet-stream")
@@ -548,7 +847,7 @@ class Handler(BaseHTTPRequestHandler):
             ext = (self.headers.get("X-Ext") or "png").lower()
             if ext not in ("png", "jpg", "jpeg", "gif", "webp", "bmp"):
                 return self.send_json({"error": "bad type"}, 400)
-            name = "custom_%d.%s" % (int(time.time()), ext)
+            name = "custom_%s.%s" % (uuid.uuid4().hex, ext)
             os.makedirs(os.path.join(BASE, "static", "bg"), exist_ok=True)
             with open(os.path.join(BASE, "static", "bg", name), "wb") as bf:
                 bf.write(self.rfile.read(n))
@@ -574,8 +873,17 @@ class Handler(BaseHTTPRequestHandler):
                 json.dump(body, tf, ensure_ascii=False)
             return self.send_json({"ok": True})
         if p == "/api/theme":
-            with open(os.path.join(BASE, "theme.json"), "w", encoding="utf-8") as tf:
-                json.dump(body, tf)
+            if not isinstance(body, dict):
+                return self.send_json({"error": "Тема должна быть объектом."}, 400)
+            temp_name = None
+            try:
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=BASE, delete=False) as tf:
+                    temp_name = tf.name
+                    json.dump(body, tf, ensure_ascii=False)
+                os.replace(temp_name, os.path.join(BASE, "theme.json"))
+            finally:
+                if temp_name and os.path.exists(temp_name):
+                    os.unlink(temp_name)
             return self.send_json({"ok": True})
         if p == "/api/dns":
             return self.send_json(set_dns(body.get("servers") or []))

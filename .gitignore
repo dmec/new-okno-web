@@ -5,6 +5,15 @@
 !/requirements.txt
 !/config.example.json
 !/server.py
+!/test_dns.py
+!/test_service_status.py
+!/test_exchange.py
+!/news.py
+!/test_news.py
+!/test_news_ui.js
+!/test_theme_ui.js
+!/test_theme.py
+!/test_theme_browser.py
 !/ai.py
 !/start.bat
 !/static/

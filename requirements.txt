@@ -1,4 +1,6 @@
 psutil
 requests
+urllib3
+certifi
 speedtest-cli
 tplinkrouterc6u

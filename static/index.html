@@ -7,7 +7,7 @@ html,body{height:100%;margin:0;overflow:hidden}
 body{font-family:var(--font);font-size:var(--fs);color:var(--text);background:var(--bgimg,none) center/cover no-repeat fixed,radial-gradient(circle at 20% 0,var(--bg1),var(--bg2) 60%) fixed}
 #app{position:fixed;top:14px;bottom:60px;width:var(--w);max-width:calc((100vw - 28px)/var(--sc,1));zoom:var(--sc,1);display:flex;flex-direction:column;gap:var(--gap)}
 #app.left{left:14px}#app.right{right:14px}#app.center{left:0;right:0;margin:0 auto}
-.tabs{display:flex;gap:4px;padding:5px;background:rgba(var(--card),var(--cardA));backdrop-filter:blur(var(--blur));border:1px solid var(--border);border-radius:var(--radius)}
+.tabs{display:flex;gap:4px;padding:5px;background:rgba(var(--card),var(--cardA));backdrop-filter:blur(var(--blur));border:1px solid var(--border);border-radius:var(--radius);overflow-x:auto}
 .tab{flex:1;padding:7px 2px;text-align:center;border-radius:calc(var(--radius)/1.6);cursor:pointer;font-size:.92em;white-space:nowrap;color:var(--dim)}
 .tab:hover{background:rgba(var(--ov),.08)}.tab.act{background:var(--accent);color:#fff;font-weight:600}
 main{flex:1;min-height:0;position:relative}
@@ -43,10 +43,7 @@ select option{background:rgb(var(--card));color:var(--text)}
 .stats b{display:block;font-size:1.5em}.stats span{font-size:.8em;color:var(--dim)}
 .bar{height:5px;border-radius:3px;background:var(--accent);min-width:2px}
 .mono{font-family:Consolas,monospace}
-#themebtn{padding:5px 10px;background:var(--accent);color:#fff;flex:none}
 #clock{font-size:2.2em;font-weight:300;display:none;padding:0 4px}
-#panel{position:fixed;right:0;top:0;bottom:0;width:330px;z-index:30;background:rgba(var(--card),.97);border-left:1px solid var(--border);padding:16px;overflow:auto;transform:translateX(100%);transition:.25s}
-#panel.open{transform:none}
 #panel label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0;font-size:.92em}
 #panel input[type=color]{width:46px;height:26px;padding:0;border:0;background:none}
 #panel input[type=range]{width:150px;padding:0}
@@ -55,8 +52,7 @@ select option{background:rgb(var(--card));color:var(--text)}
 body.lite *{backdrop-filter:none!important}body.lite #app{zoom:1!important}body.lite .card,body.lite .tabs{background:rgba(var(--card),.85)!important}</style></head><body>
 <div id="app" class="left">
 <div class="tabs" id="tabs">
- <div class="tab act" data-p="status">Статус</div><div class="tab" data-p="ai">ИИ</div><div class="tab" data-p="speed">Скорость</div><div class="tab" data-p="dns">DNS</div><div class="tab" data-p="devices">Устройства</div><div class="tab" data-p="connect">Подключения</div><div class="tab" data-p="marks">Закладки</div><div class="tab" data-p="settings">Настройки</div>
- <button id="themebtn" onclick="document.getElementById('panel').classList.toggle('open')" title="Тема">🎨</button>
+ <div class="tab act" data-p="status">Статус</div><div class="tab" data-p="theme">🎨 Темы</div><div class="tab" data-p="speed">Скорость</div><div class="tab" data-p="dns">DNS</div><div class="tab" data-p="devices">Устройства</div><div class="tab" data-p="connect">Подключения</div><div class="tab" data-p="sensor">ДС сенсор</div><div class="tab" data-p="currency">Курсы валют</div><div class="tab" data-p="news">Новости</div><div class="tab" data-p="marks">Закладки</div><div class="tab" data-p="settings">Настройки</div>
 </div>
 <div class="card" style="padding:6px;display:flex;gap:6px"><select id="seng" style="width:110px"></select><input id="sq" placeholder="Поиск…" onkeydown="if(event.key=='Enter')doSearch()"><button onclick="doSearch()">Найти</button></div>
 <div id="clock"></div>
@@ -66,7 +62,9 @@ body.lite *{backdrop-filter:none!important}body.lite #app{zoom:1!important}body.
  <div class="sub" id="substatus"><span class="act" data-s="net">Интернет</span><span data-s="lan">Локалка</span><span data-s="top">Топ сайтов</span></div>
  <div class="card grow" id="s-net">
   <h2>Серверы игр и соцсетей <span class="dim" id="netstamp"></span><button class="sm" onclick="pingTest()" id="pgbtn">Обновить</button></h2>
+  <div class="dim" style="font-size:.85em">Время TCP-соединения с этого ПК не подтверждает сбой или его причину. Выберите сервис для подробностей.</div>
   <div id="pings" class="dim">Проверка…</div>
+  <div id="service-detail" class="guide" aria-live="polite" hidden></div>
  </div>
  <div class="card grow" id="s-top" style="display:none"><h2>Где ты сидишь <span class="btns"><select id="topdays" style="width:120px" onchange="loadTop()"><option value="1">Сутки</option><option value="7" selected>Неделя</option><option value="30">Месяц</option></select></span></h2><div id="toplist" class="dim">Загрузка…</div><div class="dim" style="font-size:.8em;margin-top:6px" id="topnote"></div></div>
 <div class="card grow" id="s-lan" style="display:none">
@@ -76,14 +74,6 @@ body.lite *{backdrop-filter:none!important}body.lite #app{zoom:1!important}body.
  </div>
 </section>
 
-<section class="pane" id="p-ai">
- <div class="card" style="padding:6px;display:flex;gap:6px"><select id="aisel" style="flex:1" onchange="aiCur=+this.value;aiSaveActive()"></select><button class="sm" onclick="aiNew()">＋ Новый чат</button></div>
- <div class="grow" style="display:flex;gap:8px;min-height:0">
-  <div class="card" id="aihist" style="width:150px;flex:none;padding:6px;overflow:auto;display:flex;flex-direction:column;gap:4px"></div>
-  <div class="card grow" id="ailog" style="display:flex;flex-direction:column;gap:8px;flex:1;min-width:0"></div>
- </div>
- <div class="card" style="padding:6px;display:flex;gap:6px"><input id="aiq" placeholder="Например: поменяй имя Wi‑Fi 5 ГГц на Home5" onkeydown="if(event.key=='Enter')aiSend()"><button id="aisend" onclick="aiSend()">→</button></div>
-</section>
 <section class="pane" id="p-speed">
  <div class="card">
   <h2>Тест скорости <span class="dim" id="stsrv"></span></h2>
@@ -104,10 +94,11 @@ body.lite *{backdrop-filter:none!important}body.lite #app{zoom:1!important}body.
 
 <section class="pane" id="p-dns">
  <div class="card grow">
-  <h2>DNS Jumper <span class="dim" id="dnsnow"></span></h2>
-  <div id="dnsinfo" class="dim" style="font-size:.85em;margin-bottom:6px"></div>
-  <div class="btns" style="margin-bottom:6px"><button onclick="bench()" id="benchbtn">Найти быстрейший</button><button onclick="bench('dota')">🎮 Dota 2</button><button onclick="bench('cs')">🎮 CS2</button><button onclick="applyFastest()">Применить быстрейший</button><button onclick="setDns([])">Авто</button></div>
+  <h2>DNS Jumper <span class="btns"><button class="sm" onclick="loadDns()">Обновить DNS</button></span></h2>
+  <div id="dnsinfo" style="font-size:.9em;margin-bottom:8px">Загрузка DNS…</div>
+  <div class="btns" style="margin-bottom:6px"><button onclick="bench()" id="benchbtn">Найти быстрейший</button><button onclick="applyFastest()">Применить быстрейший</button><button onclick="setDns([])">Авто</button></div>
   <div id="dnslist" class="dim">Нажми «Найти быстрейший»</div>
+  <div class="btns" style="margin-top:8px"><button onclick="bench('dota')">🎮 Dota 2</button><button onclick="bench('cs')">🎮 CS2</button></div>
   <div class="btns" style="margin-top:8px;flex-wrap:nowrap"><input id="custom" placeholder="Свой DNS: 1.1.1.1, 8.8.8.8"><button onclick="setCustom()">Применить</button></div>
   <div class="dim" style="font-size:.8em;margin-top:5px">Смена DNS попросит подтверждение UAC.</div>
  </div>
@@ -122,8 +113,6 @@ body.lite *{backdrop-filter:none!important}body.lite #app{zoom:1!important}body.
 </section>
 
 <section class="pane" id="p-connect">
- <div class="card"><h2>AnyDesk</h2><div id="anydesk"></div></div>
- <div class="card"><h2>VPN (на этом ПК)</h2><div id="vpn"></div></div>
  <div class="card grow"><h2>Роутер TP-Link Archer AX55 <span class="btns"><button class="sm" onclick="window.open('http://192.168.0.1','_blank')">Открыть роутер</button></span></h2>
   <div class="sub" id="rsub"><span class="act" data-g="wifi">Настройка Wi‑Fi</span><span data-g="vpn">VPN на роутере</span></div>
   <div id="g-wifi" class="guide"><ol><li>Нажми «Открыть роутер», войди (логин <b>BitStop</b>).</li><li><b>Базовая настройка → Беспроводной режим</b>: имя сети (SSID) и пароль отдельно для 2.4 и 5 ГГц. Можно сделать одно имя для обоих (Smart Connect).</li><li><b>Дополнительно → Беспроводной режим → Настройки</b>: канал (2.4 ГГц: 1, 6 или 11; 5 ГГц: Авто), ширина канала (2.4: 20/40, 5: 80 МГц), мощность.</li><li><b>Гостевая сеть</b> для гостей и умных устройств: изолирует их от ПК.</li><li>Защита: WPA2‑PSK/WPA3, пароль от 12 символов.</li></ol></div>
@@ -131,9 +120,50 @@ body.lite *{backdrop-filter:none!important}body.lite #app{zoom:1!important}body.
  </div>
 </section>
 
+<section class="pane" id="p-sensor">
+ <div class="card grow">
+  <h2>ДС сенсор</h2>
+  <p>При проверке сайт вернул защиту Cloudflare, запрещающую встраивание в NetPanel.</p>
+  <p>Открой сайт по ссылке: <a href="https://discord-sensor.com/" target="_blank" rel="noopener noreferrer" style="color:var(--text)">discord-sensor.com ↗</a></p>
+ </div>
+</section>
+
+<section class="pane" id="p-currency">
+ <div class="card grow">
+  <h2>Курсы валют · Альфа-Банк Беларусь <button class="sm" onclick="loadCurrency()">Обновить</button></h2>
+  <div id="currency-converter" hidden style="margin-bottom:14px">
+   <b>Калькулятор обмена · цифровой банк</b>
+   <div class="btns" style="margin-top:7px;flex-wrap:nowrap">
+    <input id="currency-amount" type="text" inputmode="decimal" placeholder="Сумма" aria-label="Сумма" oninput="calculateCurrency()">
+    <select id="currency-from" aria-label="Отдаю" onchange="calculateCurrency()" style="width:95px;flex:none"></select>
+    <button type="button" class="sm" onclick="swapCurrency()" title="Поменять валюты местами" aria-label="Поменять валюты местами">⇄</button>
+    <select id="currency-to" aria-label="Получаю" onchange="calculateCurrency()" style="width:95px;flex:none"></select>
+   </div>
+   <div id="currency-result" aria-live="polite" style="margin-top:6px"></div>
+   <div class="dim" style="font-size:.85em;margin-top:5px">Только приблизительный расчёт, без обмена денег. Для реального обмена используйте INSNC или WEB-INSNC; курс и комиссии уточняйте в банке.</div>
+  </div>
+  <div id="currency-converter-error" class="dim"></div>
+  <div id="currency-info" aria-live="polite">Откройте вкладку для загрузки курсов.</div>
+ </div>
+</section>
+
+<section class="pane" id="p-news">
+ <div class="card grow">
+  <h2>Новости <button class="sm" onclick="loadNews()">Обновить</button></h2>
+  <div class="dim" style="font-size:.85em;margin-bottom:8px">Источники и уведомления настраиваются во вкладке «Настройки». Показываются до 20 новостей каждого источника.</div>
+  <div id="news-info" aria-live="polite">Откройте вкладку для загрузки новостей.</div>
+ </div>
+</section>
+
 <section class="pane" id="p-marks"><div class="card grow"><h2>Закладки</h2><div id="mgrid" class="chipgrid"></div></div></section>
 <section class="pane" id="p-settings">
  <div class="card grow">
+  <h2>Источники новостей</h2>
+  <div class="dim" style="font-size:.85em">Добавьте HTTPS-адрес сайта с RSS/Atom или прямую ссылку на его ленту. Не все сайты предоставляют ленты. Максимум 10 источников.</div>
+  <div id="news-sources"></div>
+  <div class="btns" style="margin:6px 0;flex-wrap:nowrap"><input id="news-url" placeholder="Например: https://feeds.bbci.co.uk/russian/rss.xml" aria-label="Адрес источника новостей"><button onclick="addNewsSource()">Добавить</button></div>
+  <div class="btns"><button id="news-notifications" onclick="toggleNewsNotifications()">Включить уведомления</button><span id="news-permission" class="dim"></span></div>
+  <div id="news-settings-status" class="dim" aria-live="polite" style="font-size:.85em;margin:6px 0 14px">Проверка каждые 5 минут, пока панель открыта. При первом включении старые новости не уведомляются.</div>
   <h2>Поисковые системы</h2><div id="elist"></div>
   <div class="btns" style="margin:6px 0 14px;flex-wrap:nowrap"><input id="en" placeholder="Название" style="width:30%"><input id="eu" placeholder="https://site/search?q=%s"><button onclick="addEng()">+</button></div>
   <h2>Закладки сайтов</h2><div id="mlist"></div>
@@ -145,10 +175,13 @@ body.lite *{backdrop-filter:none!important}body.lite #app{zoom:1!important}body.
   <div class="dim" style="font-size:.8em;margin-top:6px">Ассистент видит статус сети и может менять Wi‑Fi, блокировать устройства, управлять VPN и Raspberry Pi. Изменения — только после твоего подтверждения.</div>
   <div class="dim" style="font-size:.8em">Для роутера впиши пароль в config.json. Для Pi: «Ключ SSH» во вкладке Статус → Локалка.</div>  <div class="dim" style="font-size:.8em;margin-top:6px">%s в адресе поиска заменяется запросом. Всё хранится на сервере и общее для браузера и обоев.</div>
  </div>
-</section></main></div>
-
-<div id="panel">
-<h2>Оформление <button class="sm" onclick="document.getElementById('panel').classList.remove('open')">✕</button></h2>
+</section>
+<section class="pane" id="p-theme">
+<div class="card grow" id="panel">
+<h2>Темы и редактор</h2>
+<div class="dim" style="font-size:.85em">Выберите тему или настройте её ниже. Чтобы сохранить изменения, нажмите «Сохранить тему».</div>
+<div class="btns" style="margin:8px 0"><button id="theme-save" onclick="saveTheme()">💾 Сохранить тему</button><button id="theme-restore" onclick="restoreThemeDraft()" hidden>Восстановить несохранённое</button></div>
+<div id="theme-status" class="dim" aria-live="polite" style="font-size:.85em;margin-bottom:8px"></div>
 <div class="dim" style="font-size:.85em">Готовые темы</div><div class="chips" id="chips"></div>
 <label>Положение<select data-k="pos" style="width:150px"><option value="left">Слева</option><option value="right">Справа</option><option value="center">По центру</option></select></label>
 <label>Ширина панели<input type="range" min="420" max="1100" step="10" data-k="w"></label>
@@ -168,8 +201,8 @@ body.lite *{backdrop-filter:none!important}body.lite #app{zoom:1!important}body.
 <label>Часы<input type="checkbox" data-k="clock" style="width:auto"></label>
 <label>Фон-картинка (URL)<input type="text" data-k="bgurl" placeholder="https://… jpg/gif" style="width:150px"></label>
 <label>Или файл<input type="file" id="bgfile" accept="image/*" style="width:150px"></label>
-<div class="btns" style="margin-top:12px"><button onclick="exportTheme()">Поделиться</button><button onclick="importTheme()">Импорт</button><button onclick="resetTheme()">Сброс</button></div>
-</div>
+<div class="btns" style="margin-top:12px"><button onclick="exportTheme()">Поделиться кодом</button><button onclick="importTheme()">Импорт кода</button><button onclick="$('theme-file').click()">Загрузить тему (.json)</button><input id="theme-file" type="file" accept=".json,application/json" hidden><button onclick="resetTheme()">Сброс</button></div>
+</div></section></main></div>
 
 <script>
 if(/we=1/.test(location.search)||location.protocol!='http:')document.body.classList.add('lite');
@@ -179,7 +212,7 @@ const post=(u,b)=>j(u,{method:'POST',body:JSON.stringify(b||{})});
 const mb=v=>(v/1e6).toFixed(1);
 
 /* tabs */
-document.querySelectorAll('#tabs .tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('#tabs .tab,.pane').forEach(e=>e.classList.remove('act'));t.classList.add('act');curTab=t.dataset.p;$('p-'+curTab).classList.add('act');if(curTab=='speed')loadHistory();if(curTab=='devices'&&!$('devs').dataset.done)scanLan()});
+document.querySelectorAll('#tabs .tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('#tabs .tab,.pane').forEach(e=>e.classList.remove('act'));t.classList.add('act');curTab=t.dataset.p;$('p-'+curTab).classList.add('act');if(curTab=='speed')loadHistory();if(curTab=='devices'&&!$('devs').dataset.done)scanLan();if(curTab=='currency')loadCurrency();if(curTab=='news')loadNews()});
 document.querySelectorAll('#substatus span').forEach(s=>s.onclick=()=>{document.querySelectorAll('#substatus span').forEach(e=>e.classList.remove('act'));s.classList.add('act');['net','lan','top'].forEach(k=>$('s-'+k).style.display=s.dataset.s==k?'':'none');if(s.dataset.s=='top')loadTop()});
 
 /* speed */
@@ -204,7 +237,50 @@ let seen=0;const LITE=document.body.classList.contains('lite');if(!LITE&&'Notifi
 /* status */
 const col=m=>m==null?'var(--bad)':m<60?'var(--ok)':m<150?'var(--warn)':'var(--bad)';
 async function pingTest(){$('pgbtn').textContent='…';const r=await j('/api/pingtest');$('pgbtn').textContent='Обновить';$('netstamp').textContent=new Date().toLocaleTimeString();
- $('pings').innerHTML=Object.entries(r).map(([g,l])=>`<div class="gh">${g}</div><div class="chipgrid">${l.map(x=>`<div class="chipc"><span><span class="dot" style="background:${col(x.ms)}"></span>${x.name}</span><span style="color:${col(x.ms)};font-weight:600">${x.ms==null?'—':x.ms+' мс'}</span></div>`).join('')}</div>`).join('')}
+ $('pings').innerHTML=Object.entries(r).map(([g,l])=>`<div class="gh">${esc(g)}</div><div class="chipgrid">${l.map(x=>`<button type="button" class="chipc" data-host="${esc(x.host)}" data-name="${esc(x.name)}" data-ms="${x.ms==null?'':esc(x.ms)}"><span><span class="dot" style="background:${col(x.ms)}"></span>${esc(x.name)}</span><span style="color:${col(x.ms)};font-weight:600">${x.ms==null?'—':esc(x.ms)+' мс'}</span></button>`).join('')}</div>`).join('')}
+let serviceRequest=0;
+const statusNames={none:'Источник не сообщает об активных сбоях',minor:'Частичные проблемы',major:'Серьёзные проблемы',critical:'Критические проблемы',maintenance:'Обслуживание',investigating:'Исследуется',identified:'Проблема выявлена',monitoring:'Наблюдение',resolved:'Устранено',postmortem:'Отчёт',degraded_performance:'Замедление',partial_outage:'Частичный сбой',major_outage:'Крупный сбой',under_maintenance:'Обслуживание'};
+const serviceTime=t=>{const d=new Date(t);return t&&!isNaN(d)?d.toLocaleString('ru-RU'):'не указано'};
+async function showService(host,name,ms){
+ const token=++serviceRequest, box=$('service-detail'), measuredAt=$('netstamp').textContent;box.hidden=false;
+ box.innerHTML=`<h2>${esc(name)} <button class="sm" onclick="closeService()">Закрыть</button></h2><div class="dim">Загрузка сведений…</div>`;
+ try{const r=await j('/api/service-status?host='+encodeURIComponent(host));if(token!==serviceRequest)return;
+  const source=r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--text)">${esc(r.source)}</a>`:esc(r.source||'не настроен');
+  const label=s=>esc(statusNames[s]||s||'неизвестно');
+  let detail=r.available?`<div><b>${label(r.indicator)}</b></div><div class="dim">Обновление источника: ${esc(serviceTime(r.updated_at))} · Проверено: ${esc(serviceTime(r.checked_at))}</div>
+   ${r.components.length?'<div>Затронутые компоненты: '+r.components.map(c=>esc(c.name)+' — '+label(c.status)).join('; ')+'</div>':''}
+   ${r.incidents.length?r.incidents.map(i=>`<div style="margin-top:7px"><b>${esc(i.name)}</b> · ${label(i.status)}<div class="dim">Обновлено: ${esc(serviceTime(i.updated_at))}</div><div style="white-space:pre-wrap">${esc(i.details)}</div></div>`).join(''):'<div>Источник не перечислил активные инциденты; это не доказывает отсутствие проблем у отдельных пользователей.</div>'}`
+   :`<div><b>Неизвестно.</b> ${esc(r.message||'Подробности недоступны.')}</div>`;
+  box.innerHTML=`<h2>${esc(name)} <button class="sm" onclick="closeService()">Закрыть</button></h2><div class="dim">Последняя проверка TCP с этого ПК: ${ms===''?'нет ответа':esc(ms)+' мс'} (${esc(measuredAt||'время неизвестно')}). Это не причина сбоя.</div><div>Источник: ${source}</div>${detail}<div class="dim">Данные источника могут быть на английском. При запросе источник видит IP подключения; данные NetPanel ему не передаются.</div>`;
+ }catch(e){if(token===serviceRequest)box.innerHTML=`<h2>${esc(name)} <button class="sm" onclick="closeService()">Закрыть</button></h2><div>Не удалось загрузить сведения. Статус и причина неизвестны. Проверьте работу NetPanel и при необходимости перезапустите сервер.</div>`}}
+function closeService(){serviceRequest++;$('service-detail').hidden=true}
+$('pings').addEventListener('click',e=>{const b=e.target.closest('button[data-host]');if(b)showService(b.dataset.host,b.dataset.name,b.dataset.ms)});
+let currencyRequest=0,currencyCalculator=null;
+function calculateCurrency(){
+ const box=$('currency-result'), raw=$('currency-amount').value.trim(), from=$('currency-from').value, to=$('currency-to').value;
+ if(!currencyCalculator){box.textContent='Курсы для расчёта недоступны.';return}
+ if(!raw){box.textContent='Введите сумму и выберите валюты.';return}
+ if(!/^\d{1,9}([.,]\d{1,2})?$/.test(raw)||Number(raw.replace(',','.'))<=0){box.textContent='Введите положительную сумму до 999 999 999 с не более чем двумя знаками после запятой.';return}
+ if(from===to){box.textContent='Выберите разные валюты.';return}
+ const rate=Number(currencyCalculator.rates[from]?.[to]), value=Number(raw.replace(',','.'))*rate;
+ if(!Number.isFinite(rate)||rate<=0||!Number.isFinite(value)){box.textContent='Для этой пары курс банка недоступен.';return}
+ box.textContent='Примерно получите: '+value.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+to+' · курс банка на '+currencyCalculator.updated_at+' (Минск, UTC+3)';
+}
+function swapCurrency(){const from=$('currency-from'),to=$('currency-to'),previous=from.value;from.value=to.value;to.value=previous;calculateCurrency()}
+async function loadCurrency(){
+ const token=++currencyRequest, box=$('currency-info');currencyCalculator=null;$('currency-converter').hidden=true;$('currency-converter-error').textContent='';box.textContent='Загрузка курсов…';
+ try{const r=await j('/api/exchange');if(token!==currencyRequest)return;
+  const source='<a href="https://www.alfabank.by/exchange/digital/" target="_blank" rel="noopener noreferrer" style="color:var(--text)">Альфа-Банк Беларусь ↗</a>';
+  if(!r.available){box.innerHTML=`<div>${esc(r.error||'Курсы недоступны.')}</div><div>Источник: ${source}</div>`;return}
+  if(r.converter){
+   currencyCalculator=r.converter;const from=$('currency-from'),to=$('currency-to'),previousFrom=from.value||'USD',previousTo=to.value||'BYN';
+   const options=r.converter.currencies.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');from.innerHTML=to.innerHTML=options;
+   from.value=r.converter.currencies.includes(previousFrom)?previousFrom:r.converter.currencies[0];
+   to.value=r.converter.currencies.includes(previousTo)&&previousTo!==from.value?previousTo:r.converter.currencies.find(c=>c!==from.value);
+   $('currency-converter').hidden=false;calculateCurrency();
+  }else $('currency-converter-error').textContent=r.converter_error||'Калькулятор недоступен: обновите сервер NetPanel.';
+  box.innerHTML=`<div class="dim">Источник: ${source} · Проверено: ${esc(serviceTime(r.checked_at))}</div>${r.groups.map(g=>`<div style="margin-top:12px"><b>${esc(g.type)}</b><div class="dim">Обновление банка: ${esc(g.updated_at)} (Минск, UTC+3)</div><table style="width:100%;margin-top:6px;text-align:left"><thead><tr><th>Валюта</th><th>Банк покупает</th><th>Банк продаёт</th></tr></thead><tbody>${g.rates.map(x=>`<tr><td>${esc(x.unit)} ${esc(x.currency)}</td><td>${x.buy==null?'—':esc(x.buy)+' BYN'}</td><td>${x.sell==null?'—':esc(x.sell)+' BYN'}</td></tr>`).join('')}</tbody></table></div>`).join('')}<div class="dim" style="margin-top:8px">Курсы информационные и могут измениться. Перед обменом проверьте условия банка.</div>`;
+ }catch(e){if(token===currencyRequest)box.textContent='Не удалось загрузить курсы. Проверьте работу NetPanel и при необходимости перезапустите сервер.'}}
 async function refreshHosts(){const h=await j('/api/hosts');$('hosts').innerHTML=h.map(x=>`<div class="row"><span style="flex:1"><span class="dot ${x.up?'up':'down'}"></span>${x.name} <span class="dim">${x.ip}${x.port?':'+x.port:''}</span></span><span class="btns">${x.ssh_user!==undefined||x.port==22?`<button class="sm" onclick="launch('ssh',${x.index})">SSH</button>`:''}${x.rdp?`<button class="sm" onclick="launch('rdp',${x.index})">RDP</button>`:''}${x.ssh_user!==undefined?`<button class="sm" onclick="launch('vnc',${x.index})">VNC</button><button class="sm" onclick="launch('pikey',${x.index})" title="Разрешить вход по ключу (нужно для ИИ)">Ключ SSH</button>`:''}${x.web?`<button class="sm" onclick="launch('web',${x.index})">Web</button>`:''}${x.up?'':`<button class="sm" onclick="wol(${x.index})">Включить</button>`}</span><span class="dim" style="min-width:48px;text-align:right">${x.up?x.ms+' мс':'нет'}</span></div>`).join('')}
 function launch(kind,index){post('/api/launch',{kind,index}).then(r=>r.error&&alert(r.error))}
 function wol(i){post('/api/wol',{index:i}).then(r=>alert(r.error||('Magic packet отправлен: '+r.mac)))}
@@ -217,9 +293,13 @@ async function scanLan(){$('scanbtn').textContent='Скан…';$('devs').datase
  $('devnote').textContent=r.router_info?'':'Диапазон 2.4/5 ГГц виден только с данными роутера (router.password в config.json).'}
 
 /* dns */
-async function loadDns(){const d=await j('/api/dns');$('dnsnow').textContent=(d.servers||[]).join(', ')||'авто';
- try{const n=await j('/api/dnsnow');$('dnsinfo').innerHTML=`🖥 ПК (${esc(n.adapter||'')}): <b>${esc((n.pc||[]).join(', ')||'авто')}</b><br>📡 Роутер: <b>${esc(n.router||'?')}</b> — ${n.router_dns_ok?'DNS отвечает':'DNS не отвечает'}${n.pc_uses_router?' · ПК использует DNS роутера':''}`}catch(e){}}
-async function setDns(s){$('dnsnow').textContent='…';const d=await post('/api/dns',{servers:s});$('dnsnow').textContent=(d.servers||[]).join(', ')||'авто';loadDns()}
+async function loadDns(){$('dnsinfo').textContent='Загрузка DNS…';
+ try{const n=await j('/api/dnsnow');
+  const entries=a=>a.length?a.map(x=>`<div><b>${esc(x.provider)}</b> <span class="dim">(${esc(x.address)})</span></div>`).join(''):'<b>Неизвестно</b>';
+  $('dnsinfo').innerHTML=`<div>🖥 DNS ПК${n.adapter?' · '+esc(n.adapter):''}: ${entries(n.pc||[])}${n.pc_error?`<span class="dim">${esc(n.pc_error)}</span>`:!(n.pc||[]).length?'<span class="dim"> Windows не сообщила адреса DNS.</span>':''}</div>
+  <div style="margin-top:7px">📡 Внешние DNS роутера (WAN IPv4): ${entries(n.router||[])}${n.router_error?`<span class="dim">${esc(n.router_error)}</span>`:''}${n.gateway?`<div class="dim">Шлюз: ${esc(n.gateway)}. Его адрес не определяет внешнего DNS-провайдера.</div>`:''}<div class="dim">Показаны WAN DNS, сообщённые роутером; DNS IPv6 и другие способы разрешения имён роутером здесь не проверяются.</div></div>`;
+ }catch(e){$('dnsinfo').textContent='Не удалось загрузить DNS. Проверьте работу NetPanel и обновите данные.'}}
+async function setDns(s){const d=await post('/api/dns',{servers:s});if(d.error)alert(d.error);loadDns()}
 function setCustom(){setDns($('custom').value.split(/[ ,]+/).filter(Boolean))}
 async function bench(m){$('benchbtn').textContent='Тест…';lastBench=await j('/api/dnsbench'+(m?'?mode='+m:''));$('benchbtn').textContent='Найти быстрейший';
  const mx=Math.max(...lastBench.map(r=>r.ms||0),1);
@@ -227,9 +307,6 @@ async function bench(m){$('benchbtn').textContent='Тест…';lastBench=await 
 function applyFastest(){const r=lastBench.find(x=>x.ms);r?setDns(r.servers):bench().then(applyFastest)}
 
 /* connect */
-async function connect(){const c=await j('/api/connect');
- $('anydesk').innerHTML=c.anydesk.map((a,i)=>`<div class="row"><span>${a.name} <span class="dim">${a.id||'без ID'}</span></span><button class="sm" onclick="launch('anydesk',${i})">Подключить</button></div>`).join('')||'<span class="dim">нет</span>';
- $('vpn').innerHTML=c.vpn.map((v,i)=>`<div class="row"><span>${v.name} <span class="dim">${v.type}</span></span><span class="btns"><button class="sm" onclick="launch('vpn',${i})">Старт</button><button class="sm" onclick="post('/api/vpnoff',{index:${i}})">Стоп</button></span></div>`).join('')||'<span class="dim">нет</span>'}
 function toggle(){auto=!auto;$('tgl').textContent=auto?'Авто':'Ручн.';$('tgl').className=(auto?'on ':'')+'sm'}
 
 /* theme */
@@ -243,9 +320,46 @@ const PRESETS={
  'Светлая':{accent:'#0067c0',text:'#1a1a1a',bg1:'#e9eef7',bg2:'#cfd8e8',card:'#ffffff',cardA:.7}
 };
 const DEF={...PRESETS['Ночь'],blur:16,radius:14,pad:14,fs:13,font:'"Segoe UI",sans-serif',style:'std',clock:false,bgurl:'/bg/wall.gif',pos:'center',w:640,scale:1};
-let theme={...DEF,...JSON.parse(localStorage.getItem('theme')||'{}')};
-let saveT;const saveTheme=()=>{clearTimeout(saveT);saveT=setTimeout(()=>fetch('/api/theme',{method:'POST',body:JSON.stringify(theme)}).catch(()=>{}),400)};
-j('/api/theme').then(t=>{if(t&&t.accent){theme={...DEF,...t};applyTheme(true)}}).catch(()=>{});
+let theme={...DEF},themeVersion=0,themeSaving=false,themeUploading=false,themeLoaded=false,themeDraft=null;
+try{
+ const saved=JSON.parse(localStorage.getItem('theme')||'{}');
+ if(saved&&typeof saved==='object'&&!Array.isArray(saved))theme={...DEF,...saved};
+ const draft=localStorage.getItem('theme.draft.v1');
+ themeDraft=draft?JSON.parse(draft):(localStorage.getItem('theme.pending')==='1'?saved:null);
+ if(!themeDraft||typeof themeDraft!=='object'||Array.isArray(themeDraft))themeDraft=null;
+}catch(e){$('theme-status').textContent='Локальную тему не удалось прочитать; проверяем сохранение на сервере.'}
+function themeStatus(message){$('theme-status').textContent=message}
+function updateThemeButtons(){
+ $('theme-save').disabled=themeSaving||themeUploading||!themeLoaded;
+ $('theme-restore').hidden=!themeDraft;
+}
+function themeChanged(){
+ themeVersion++;themeDraft={...theme};
+ try{localStorage.setItem('theme.draft.v1',JSON.stringify(themeDraft))}catch(e){themeStatus('Изменения не сохранены; локальное хранение недоступно. Нажмите «Сохранить тему».');updateThemeButtons();return}
+ themeStatus('Изменения не сохранены. Нажмите «Сохранить тему».');updateThemeButtons();
+}
+async function saveTheme(){
+ if(themeSaving||themeUploading||!themeLoaded)return;
+ themeSaving=true;updateThemeButtons();const version=themeVersion,snapshot=JSON.stringify(theme);
+ themeStatus('Сохранение темы…');
+ try{
+  const response=await fetch('/api/theme',{method:'POST',body:snapshot,keepalive:new Blob([snapshot]).size<=60000});
+  const result=await response.json();if(!response.ok||!result.ok)throw new Error('сервер не сохранил тему');
+  if(version===themeVersion){
+   themeDraft=null;try{localStorage.setItem('theme',snapshot);localStorage.removeItem('theme.pending');localStorage.removeItem('theme.draft.v1')}catch(e){}
+   themeStatus('Тема сохранена на сервере.');
+  }else themeStatus('Предыдущая версия сохранена, новые изменения не сохранены. Нажмите «Сохранить тему».');
+ }catch(e){themeStatus('Тема не сохранена на сервере. Проверьте подключение к NetPanel и нажмите «Сохранить тему» ещё раз.')}
+ finally{themeSaving=false;updateThemeButtons()}
+}
+function restoreThemeDraft(){if(!themeDraft)return;theme={...DEF,...themeDraft};applyTheme()}
+const themeLoadVersion=themeVersion;
+j('/api/theme',{cache:'no-store'}).then(t=>{
+ if(themeLoadVersion!==themeVersion)return;
+ if(t&&typeof t==='object'&&!Array.isArray(t)&&t.accent){theme={...DEF,...t};applyTheme(true)}
+ if(themeDraft)themeStatus('Есть несохранённые изменения. Их можно восстановить кнопкой выше.');
+}).catch(()=>{themeStatus('Не удалось загрузить тему с сервера. Откройте панель по http://127.0.0.1:8765.')})
+ .finally(()=>{themeLoaded=true;updateThemeButtons()});
 const hex2rgb=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
 function applyTheme(noSave){const r=document.documentElement.style,t=theme,c=hex2rgb(t.card);
  const light=(c[0]*.3+c[1]*.59+c[2]*.11)>140;
@@ -254,18 +368,20 @@ function applyTheme(noSave){const r=document.documentElement.style,t=theme,c=hex
  r.setProperty('--ov',light?'0,0,0':'255,255,255');r.setProperty('--border',light?'rgba(0,0,0,.12)':'rgba(255,255,255,.1)');r.setProperty('--dim',light?'#555':'#9aa');
  let rad=t.radius,pad=t.pad,gap=10;if(t.style=='round'){rad=Math.max(rad,22)}if(t.style=='flat'){pad=6;gap=4;rad=Math.min(rad,6)}
  r.setProperty('--radius',rad+'px');r.setProperty('--pad',pad+'px');r.setProperty('--gap',gap+'px');r.setProperty('--font',t.font);r.setProperty('--fs',t.fs+'px');
- const bg=LITE?'':(t.bgdata||t.bgurl);r.setProperty('--bgimg',bg?`url("${bg}")`:'none');
+ const bg=t.bgdata||t.bgurl;r.setProperty('--bgimg',bg?`url(${JSON.stringify(bg)})`:'none');
  if(typeof fit=='function')fit();$('clock').style.display=t.clock?'block':'none';$('app').className=t.pos;
  document.querySelectorAll('#panel [data-k]').forEach(e=>{const v=t[e.dataset.k];if(e.type=='checkbox')e.checked=!!v;else if(e.type!='file')e.value=v??''});
- try{localStorage.setItem('theme',JSON.stringify(t))}catch(e){}
- if(!noSave)saveTheme()}
+ if(!noSave)themeChanged()}
 document.querySelectorAll('#panel [data-k]').forEach(e=>e.addEventListener('input',()=>{const k=e.dataset.k;theme[k]=e.type=='checkbox'?e.checked:e.type=='range'?+e.value:e.value;if(k=='bgurl')delete theme.bgdata;applyTheme()}));
-$('bgfile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const ext=(f.name.split('.').pop()||'png').toLowerCase();fetch('/api/bgupload',{method:'POST',headers:{'X-Ext':ext},body:f}).then(r=>r.json()).then(j=>{if(j.error){alert('Ошибка: '+j.error);return}delete theme.bgdata;theme.bgurl=j.url;applyTheme()}).catch(e=>alert('Не загрузилось: '+e))});
+$('bgfile').addEventListener('change',e=>{const f=e.target.files[0];if(!f||themeUploading)return;const ext=(f.name.split('.').pop()||'png').toLowerCase(),version=themeVersion;themeUploading=true;updateThemeButtons();themeStatus('Загрузка фона…');fetch('/api/bgupload',{method:'POST',headers:{'X-Ext':ext},body:f}).then(async r=>{const data=await r.json();if(!r.ok||data.error||!data.url)throw new Error(data.error||'ошибка загрузки');return data}).then(data=>{if(version!==themeVersion){themeStatus('Фон загружен, но тема изменилась во время загрузки. Выберите фон снова.');return}delete theme.bgdata;theme.bgurl=data.url;applyTheme()}).catch(e=>themeStatus('Не удалось загрузить фон: '+e.message)).finally(()=>{themeUploading=false;updateThemeButtons();e.target.value=''})});
 $('chips').innerHTML=Object.keys(PRESETS).map(n=>`<span class="chip" onclick="setPreset('${n}')">${n}</span>`).join('');
-function setPreset(n){theme={...DEF,pos:theme.pos,w:theme.w,...PRESETS[n]};applyTheme()}
+function setPreset(n){if(!PRESETS[n])return;theme={...DEF,pos:theme.pos,w:theme.w,...PRESETS[n],bgurl:''};applyTheme()}
 function resetTheme(){theme={...DEF};applyTheme()}
-function exportTheme(){const t={...theme};delete t.bgdata;const s=JSON.stringify(t);navigator.clipboard.writeText(s).then(()=>alert('Тема скопирована'),()=>prompt('Скопируй тему:',s))}
-function importTheme(){const s=prompt('Вставь код темы:');if(!s)return;try{theme={...DEF,...JSON.parse(s)};applyTheme()}catch(e){alert('Неверный код темы')}}
+function exportTheme(){const s=JSON.stringify(theme);if(!navigator.clipboard){prompt('Скопируй тему:',s);return}navigator.clipboard.writeText(s).then(()=>alert('Тема скопирована'),()=>prompt('Скопируй тему:',s))}
+function applyImportedTheme(s){try{const imported=JSON.parse(s);if(!imported||typeof imported!=='object'||Array.isArray(imported)||['accent','text','bg1','bg2','card'].some(k=>k in imported&&(typeof imported[k]!=='string'||!/^#[0-9a-f]{6}$/i.test(imported[k]))))throw new Error();theme={...DEF,...imported};applyTheme()}catch(e){themeStatus('Не удалось импортировать тему: неверный код или файл.')}}
+function importTheme(){const s=prompt('Вставь код темы:');if(s)applyImportedTheme(s)}
+$('theme-file').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;if(file.size>2*1024*1024){themeStatus('Файл темы слишком большой (максимум 2 МБ).');e.target.value='';return}const reader=new FileReader();reader.onload=()=>applyImportedTheme(reader.result);reader.onerror=()=>themeStatus('Не удалось прочитать файл темы.');reader.readAsText(file);e.target.value=''});
+updateThemeButtons();
 setInterval(()=>{$('clock').textContent=new Date().toLocaleTimeString('ru-RU')},1000);
 
 function fit(){const sc=Math.max(.7,Math.min(2.5,Math.min(innerWidth/1920,innerHeight/1080)*(theme.scale||1)));document.documentElement.style.setProperty('--sc',sc);if(curTab=='speed')loadHistory()}addEventListener('resize',fit);fit();
@@ -273,11 +389,12 @@ setInterval(traffic,700);
 setInterval(()=>{if(auto&&curTab=='status')refreshHosts()},5000);
 setInterval(()=>{if(auto&&curTab=='status')pingTest()},45000);
 setInterval(()=>{if(curTab=='speed')loadHistory()},5000);
-applyTheme(true);traffic();refreshHosts();pingTest();loadDns();connect();loadServers();loadHistory();
+applyTheme(true);traffic();refreshHosts();pingTest();loadDns();loadServers();loadHistory();
 
 /* settings: search + bookmarks */
-const DS={engines:[{name:'Google',url:'https://www.google.com/search?q=%s'},{name:'Google ИИ',url:'https://www.google.com/search?udm=50&q=%s'},{name:'Яндекс',url:'https://yandex.ru/search/?text=%s'},{name:'DuckDuckGo',url:'https://duckduckgo.com/?q=%s'},{name:'DuckDuckGo ИИ',url:'https://duckduckgo.com/?q=%s&ia=chat'},{name:'Bing',url:'https://www.bing.com/search?q=%s'},{name:'YouTube',url:'https://www.youtube.com/results?search_query=%s'}],engine:0,marks:[{name:'Steam',url:'https://store.steampowered.com'},{name:'YouTube',url:'https://youtube.com'},{name:'GitHub',url:'https://github.com'},{name:'VK',url:'https://vk.com'}]};
+const DS={engines:[{name:'Google',url:'https://www.google.com/search?q=%s'},{name:'Google ИИ',url:'https://www.google.com/search?udm=50&q=%s'},{name:'Яндекс',url:'https://yandex.ru/search/?text=%s'},{name:'DuckDuckGo',url:'https://duckduckgo.com/?q=%s'},{name:'DuckDuckGo ИИ',url:'https://duckduckgo.com/?q=%s&ia=chat'},{name:'Bing',url:'https://www.bing.com/search?q=%s'},{name:'YouTube',url:'https://www.youtube.com/results?search_query=%s'}],engine:0,marks:[{name:'Steam',url:'https://store.steampowered.com'},{name:'YouTube',url:'https://youtube.com'},{name:'GitHub',url:'https://github.com'},{name:'VK',url:'https://vk.com'}],news_sources:[],news_notifications:false};
 let cfg=JSON.parse(JSON.stringify(DS));
+let settingsReady=false,newsSaving=false,newsLoading=false,newsReload=false;
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const safeUrl=u=>/^https?:\/\//i.test(u)?u:'https://'+u;
 function saveCfg(){fetch('/api/settings',{method:'POST',body:JSON.stringify(cfg)}).catch(()=>{});renderCfg()}
@@ -286,14 +403,96 @@ function renderCfg(){
  $('elist').innerHTML=cfg.engines.map((e,i)=>`<div class="row"><span>${esc(e.name)} <span class="dim" style="font-size:.8em">${esc(e.url)}</span></span><span class="btns"><button class="sm" onclick="cfg.engine=${i};saveCfg()">${cfg.engine==i?'✓ основной':'Основной'}</button><button class="sm" onclick="delEng(${i})">✕</button></span></div>`).join('');
  const m=cfg.marks;
  $('mlist').innerHTML=m.map((b,i)=>`<div class="row"><span>${esc(b.name)} <span class="dim" style="font-size:.8em">${esc(b.url)}</span></span><button class="sm" onclick="cfg.marks.splice(${i},1);saveCfg()">✕</button></div>`).join('');
- $('mgrid').innerHTML=m.map((b,i)=>`<a class="chipc" style="color:inherit;text-decoration:none" target="_blank" onclick="bump(cfg.marks,cfg.marks[${i}])" href="${esc(safeUrl(b.url))}"><span>${esc(b.name)}</span><span class="dim">↗</span></a>`).join('')||'<span class="dim">Добавь в Настройках</span>'}
+ $('mgrid').innerHTML=m.map((b,i)=>`<a class="chipc" style="color:inherit;text-decoration:none" target="_blank" onclick="bump(cfg.marks,cfg.marks[${i}])" href="${esc(safeUrl(b.url))}"><span>${esc(b.name)}</span><span class="dim">↗</span></a>`).join('')||'<span class="dim">Добавь в Настройках</span>';
+ renderNewsSettings()}
 function addEng(){const n=$('en').value.trim(),u=$('eu').value.trim();if(!n||!u.includes('%s'))return alert('Нужны название и адрес с %s');cfg.engines.push({name:n,url:safeUrl(u)});$('en').value=$('eu').value='';saveCfg()}
 function delEng(i){if(cfg.engines.length<2)return;cfg.engines.splice(i,1);if(cfg.engine>=cfg.engines.length)cfg.engine=0;saveCfg()}
 function addMark(){const n=$('mn').value.trim(),u=$('mu').value.trim();if(!n||!u)return;cfg.marks.push({name:n,url:safeUrl(u)});$('mn').value=$('mu').value='';saveCfg()}
 function bump(arr,it,key){const cur=key?cfg.engines[cfg.engine]:null;it.n=(it.n||0)+1;arr.sort((a,b)=>(b.n||0)-(a.n||0));if(key)cfg.engine=Math.max(0,arr.indexOf(cur));saveCfg()}
 function doSearch(){const q=$('sq').value.trim();if(!q)return;const e=cfg.engines[$('seng').value]||cfg.engines[0];bump(cfg.engines,e,'engine');window.open(e.url.replace('%s',encodeURIComponent(q)),'_blank')}
 $('seng').onchange=()=>{cfg.engine=+$('seng').value;saveCfg()};
-j('/api/settings').then(s=>{if(s&&s.engines&&s.engines.length){cfg={...DS,...s};if(!cfg.engines.some(e=>e.url.includes('udm=50'))){cfg.engines.splice(1,0,DS.engines[1]);if(cfg.engine>=1)cfg.engine++}if(!cfg.engines.some(e=>e.url.includes('ia=chat')))cfg.engines.push(DS.engines.find(e=>e.url.includes('ia=chat')))}renderCfg()}).catch(renderCfg);renderCfg();
+j('/api/settings').then(s=>{if(s&&typeof s==='object'){cfg={...DS,...s};if(!Array.isArray(cfg.engines)||!cfg.engines.length)cfg.engines=JSON.parse(JSON.stringify(DS.engines));if(!Array.isArray(cfg.marks))cfg.marks=[];if(!Array.isArray(cfg.news_sources))cfg.news_sources=[];cfg.news_sources=cfg.news_sources.filter(u=>typeof u==='string').slice(0,10);if(!cfg.engines.some(e=>e.url.includes('udm=50'))){cfg.engines.splice(1,0,DS.engines[1]);if(cfg.engine>=1)cfg.engine++}if(!cfg.engines.some(e=>e.url.includes('ia=chat')))cfg.engines.push(DS.engines.find(e=>e.url.includes('ia=chat')))}settingsReady=true;renderCfg();if(curTab=='news'||cfg.news_notifications)loadNews()}).catch(()=>{$('news-settings-status').textContent='Не удалось загрузить настройки. Проверьте подключение к панели.';renderCfg()});renderCfg();
+
+/* news */
+const newsSeenKey='netpanel.news.seen.v1';
+function renderNewsSettings(){
+ $('news-sources').innerHTML=cfg.news_sources.map((url,i)=>`<div class="row"><span style="overflow-wrap:anywhere">${esc(url)}</span><button class="sm" onclick="removeNewsSource(${i})" aria-label="Удалить источник">✕</button></div>`).join('')||'<div class="dim">Источники пока не добавлены.</div>';
+ $('news-notifications').textContent=cfg.news_notifications?'Выключить уведомления':'Включить уведомления';
+ $('news-notifications').classList.toggle('on',!!cfg.news_notifications);
+ $('news-permission').textContent=cfg.news_notifications?(LITE||!('Notification' in window)?'Недоступны в этом режиме':Notification.permission==='granted'?'Включены':'Нет разрешения браузера'):'Выключены';
+}
+async function persistNewsSettings(sources,notifications){
+ if(!settingsReady||newsSaving){$('news-settings-status').textContent='Настройки ещё не загружены или сохраняются.';return false}
+ newsSaving=true;
+ try{
+  const updated={...cfg,news_sources:sources,news_notifications:notifications};
+  const response=await fetch('/api/settings',{method:'POST',body:JSON.stringify(updated)});
+  const result=await response.json();if(!response.ok||!result.ok)throw new Error('Сервер не сохранил настройки.');
+  cfg.news_sources=sources;cfg.news_notifications=notifications;renderCfg();
+  $('news-settings-status').textContent='Сохранено. Проверка каждые 5 минут, пока панель открыта.';
+  if(newsLoading)newsReload=true;else if(curTab==='news'||notifications)loadNews();
+  return true;
+ }catch(e){$('news-settings-status').textContent='Не удалось сохранить настройки новостей: '+e.message;return false}
+ finally{newsSaving=false}
+}
+async function addNewsSource(){
+ let url;
+ try{const parsed=new URL($('news-url').value.trim());if(parsed.protocol!=='https:'||parsed.username||parsed.password||(parsed.port&&parsed.port!=='443'))throw new Error();parsed.hash='';url=parsed.href}
+ catch(e){$('news-settings-status').textContent='Укажите HTTPS-адрес сайта или ленты без логина и пароля.';return}
+ if(url.length>2048||cfg.news_sources.length>=10||cfg.news_sources.includes(url)){$('news-settings-status').textContent='Адрес слишком длинный, уже добавлен или достигнут предел 10 источников.';return}
+ if(await persistNewsSettings([...cfg.news_sources,url],!!cfg.news_notifications))$('news-url').value='';
+}
+async function removeNewsSource(i){
+ const url=cfg.news_sources[i];if(!url)return;
+ if(await persistNewsSettings(cfg.news_sources.filter((_,index)=>index!==i),!!cfg.news_notifications)){
+  try{const seen=JSON.parse(localStorage.getItem(newsSeenKey)||'{}');delete seen[url];localStorage.setItem(newsSeenKey,JSON.stringify(seen))}
+  catch(e){$('news-settings-status').textContent='Источник удалён, но не удалось очистить историю уведомлений.'}
+ }
+}
+async function toggleNewsNotifications(){
+ if(!settingsReady||newsSaving){$('news-settings-status').textContent='Подождите загрузки или сохранения настроек.';return}
+ if(cfg.news_notifications){await persistNewsSettings(cfg.news_sources,false);return}
+ if(LITE||!('Notification' in window)){$('news-settings-status').textContent='Уведомления недоступны в этом режиме панели.';return}
+ try{
+  const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+  if(permission!=='granted'){$('news-settings-status').textContent='Нет разрешения на уведомления. Разрешите их в настройках браузера.';renderNewsSettings();return}
+  localStorage.removeItem(newsSeenKey);
+ }catch(e){$('news-settings-status').textContent='Не удалось включить уведомления или локальное хранилище.';return}
+ await persistNewsSettings(cfg.news_sources,true);
+}
+function rememberNews(url,result){
+ const seen=JSON.parse(localStorage.getItem(newsSeenKey)||'{}');
+ if(!seen||typeof seen!=='object'||Array.isArray(seen))throw new Error('Неверная история уведомлений.');
+ const previous=Array.isArray(seen[url])?seen[url]:null, ids=result.items.map(item=>item.id);
+ const fresh=previous?result.items.filter(item=>!previous.includes(item.id)):[];
+ seen[url]=Array.from(new Set([...ids,...(previous||[])])).slice(0,100);
+ localStorage.setItem(newsSeenKey,JSON.stringify(seen));
+ if(fresh.length)new Notification('Новости · '+result.source,{body:(fresh.length>1?'Новых: '+fresh.length+' · ':'')+fresh[0].title});
+}
+async function loadNews(){
+ if(!settingsReady){$('news-info').textContent='Ожидание настроек…';return}
+ if(newsLoading){newsReload=true;return}
+ const sources=cfg.news_sources.slice();
+ if(!sources.length){$('news-info').textContent='Добавьте источники во вкладке «Настройки».';return}
+ newsLoading=true;$('news-info').textContent='Загрузка новостей…';
+ try{
+  const results=await Promise.all(sources.map(async url=>{try{
+   const response=await fetch('/api/news?url='+encodeURIComponent(url));return {url,data:await response.json()};
+  }catch(e){return {url,data:{available:false,error:'Не удалось связаться с сервером панели.'}}}}));
+  let notificationError='';
+  const rows=results.filter(r=>cfg.news_sources.includes(r.url)).map(({url,data})=>{
+   if(!data.available)return `<div class="gh">${esc(url)}</div><div class="dim">${esc(data.error||'Новости недоступны.')}</div>`;
+   if(cfg.news_notifications&&!LITE&&'Notification' in window&&Notification.permission==='granted'){
+    try{rememberNews(url,data)}catch(e){notificationError='Не удалось сохранить историю или показать уведомление. Проверьте локальное хранилище и разрешение браузера.'}
+   }
+   const checked=data.checked_at?new Date(data.checked_at).toLocaleString('ru-RU'):'неизвестно';
+   return `<div class="gh">${esc(data.source)}</div><div class="dim" style="font-size:.8em;overflow-wrap:anywhere">Источник: ${esc(url)} · проверено: ${esc(checked)}</div>`+
+    (data.items.map(item=>`<div class="row"><span>${item.url?`<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(item.title)} ↗</a>`:esc(item.title)}<br><span class="dim" style="font-size:.8em">${esc(item.published?new Date(item.published).toLocaleString('ru-RU'):'Дата не указана')}</span></span></div>`).join('')||'<div class="dim">В ленте пока нет новостей.</div>');
+  });
+  $('news-info').innerHTML=(notificationError?`<div class="dim">${esc(notificationError)}</div>`:'')+rows.join('');
+ }finally{newsLoading=false;if(newsReload){newsReload=false;loadNews()}}
+}
+setInterval(()=>{if(settingsReady&&cfg.news_notifications&&!LITE&&'Notification' in window&&Notification.permission==='granted')loadNews()},300000);
 async function loadTop(){const r=await j('/api/top?days='+$('topdays').value);const mx=Math.max(...r.items.map(i=>i.minutes),1);
  const fmt=m=>m>=60?Math.floor(m/60)+' ч '+Math.round(m%60)+' мин':Math.round(m)+' мин';
  $('toplist').innerHTML=r.items.slice(0,15).map((i,n)=>`<div class="row"><span style="min-width:22px" class="dim">${n+1}</span><span style="min-width:150px;overflow:hidden;text-overflow:ellipsis">${esc(i.site)}</span><span style="flex:1"><div class="bar" style="width:${Math.max(i.minutes/mx*100,2)}%"></div></span><span class="mono" style="min-width:90px;text-align:right">${fmt(i.minutes)}</span><span class="dim" style="min-width:60px;text-align:right">${i.visits} вх.</span></div>`).join('')||'<span class="dim">Нет данных</span>';
@@ -301,34 +500,16 @@ async function loadTop(){const r=await j('/api/top?days='+$('topdays').value);co
 document.querySelectorAll('#rsub span').forEach(s=>s.onclick=()=>{document.querySelectorAll('#rsub span').forEach(e=>e.classList.remove('act'));s.classList.add('act');['wifi','vpn'].forEach(k=>$('g-'+k).style.display=s.dataset.g==k?'':'none')});
 
 /* AI */
-let aiCfg={providers:[],active:0,presets:[]},aiCur=0,aiHist=[];
+let aiCfg={providers:[],active:0,presets:[]},aiCur=0;
 async function aiLoad(){aiCfg=await j('/api/ai');aiCur=Math.min(aiCfg.active||0,Math.max(aiCfg.providers.length-1,0));
- $('aisel').innerHTML=aiCfg.providers.map((p,i)=>`<option value="${i}">${esc(p.name)} · ${esc(p.model)}</option>`).join('')||'<option>Нет ИИ — добавь в Настройках</option>';$('aisel').value=aiCur;
  $('ailist').innerHTML=aiCfg.providers.map((p,i)=>`<div class="row"><span>${esc(p.name)} <span class="dim" style="font-size:.8em">${esc(p.model)} ${p.has_key?'🔑':''}</span></span><button class="sm" onclick="aiDel(${i})">✕</button></div>`).join('');
  $('aipre').innerHTML='<option value="">Шаблон…</option>'+aiCfg.presets.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join('')}
 function aiFill(){const p=aiCfg.presets[$('aipre').value];if(!p)return;$('ain').value=p.name;$('aiu').value=p.base_url;$('aim').value=p.model}
 async function aiPersist(list){await post('/api/ai/save',{providers:list,active:aiCur});await aiLoad()}
-function aiSaveActive(){aiPersist(aiCfg.providers.map(p=>({...p})))}
 function aiAdd(){const n=$('ain').value.trim(),u=$('aiu').value.trim(),m=$('aim').value.trim();if(!n||!u||!m)return alert('Нужны название, URL и модель');
  const l=aiCfg.providers.map(p=>({...p}));const k=$('aik').value;const i=l.findIndex(p=>p.name==n);const np={name:n,base_url:u,model:m,key:k};i>=0?l[i]=np:l.push(np);$('aik').value='';aiPersist(l).then(()=>{const b=$('aisv');b.textContent='✓ Сохранено';setTimeout(()=>b.textContent='💾 Сохранить',1500)})}
 function aiDel(i){const l=aiCfg.providers.map(p=>({...p}));l.splice(i,1);aiCur=0;aiPersist(l)}
-let aiChats=[];try{aiChats=JSON.parse(localStorage.getItem('aichats')||'[]')}catch(e){}let aiId=null;
-const aiSaveChats=()=>{try{localStorage.setItem('aichats',JSON.stringify(aiChats.slice(0,50)))}catch(e){}};
-const aiChat=()=>aiChats.find(c=>c.id==aiId);
-function aiRender(){const c=aiChat();$('ailog').innerHTML='';(c?c.log:[]).forEach(m=>aiMsg(m.c,m.t,1));
- $('aihist').innerHTML=aiChats.map(c=>`<div class="row" style="cursor:pointer;${c.id==aiId?'background:rgba(var(--ov),.12);':''}border-radius:8px;padding:4px 6px" onclick="aiOpen(${c.id})"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-size:.9em">${esc(c.t)}</span><button class="sm" onclick="event.stopPropagation();aiDelChat(${c.id})">✕</button></div>`).join('')||'<div class="dim" style="font-size:.85em">История пуста</div>'}
-function aiNew(){aiId=null;aiHist=[];aiRender();$('aiq').focus()}
-function aiOpen(id){aiId=id;aiHist=aiChat().hist;aiRender()}
-function aiDelChat(id){aiChats=aiChats.filter(c=>c.id!=id);if(aiId==id){aiId=null;aiHist=[]}aiSaveChats();aiRender()}
-function aiLog(c,t){let ch=aiChat();if(!ch){ch={id:Date.now(),t:t.slice(0,40),hist:aiHist,log:[]};aiChats.unshift(ch);aiId=ch.id}ch.log.push({c,t});ch.hist=aiHist;aiSaveChats()}
-function aiMsg(cls,t,noLog){const d=document.createElement('div');d.className='msg '+cls;d.textContent=t;$('ailog').appendChild(d);$('ailog').scrollTop=1e9;return d}
-async function aiSend(){const q=$('aiq').value.trim();if(!q)return;$('aiq').value='';aiMsg('u',q);aiHist.push({role:'user',content:q});aiLog('u',q);aiRender();const w=aiMsg('a','…');$('aisend').disabled=true;
- try{const r=await post('/api/ai/chat',{provider:aiCur,messages:aiHist});const txt=r.error?('⚠ '+r.error):(r.reply||'(пусто)');w.textContent=txt;if(r.reply)aiHist.push({role:'assistant',content:r.reply});aiLog('a',txt);aiSaveChats();aiRender();
-  (r.pending||[]).forEach(p=>{const d=document.createElement('div');d.className='pend';d.innerHTML=`<div>${esc(p.desc)}</div><div class="btns" style="margin-top:5px"><button class="sm" data-ok>Подтвердить</button><button class="sm" data-no>Отмена</button></div>`;
-   d.querySelector('[data-ok]').onclick=async()=>{d.textContent='Выполняю…';const x=await post('/api/ai/exec',{tool:p.tool,args:p.args});const m=x.error?('⚠ '+x.error):('✓ '+p.desc+(x.msg&&x.msg!='Готово'?'\n'+x.msg:''));d.textContent=m;d.style.whiteSpace='pre-wrap';aiHist.push({role:'assistant',content:(x.error?'Не удалось: '+x.error:'Выполнено: '+p.desc+'. '+(x.msg||''))});aiLog('a',m)};
-   d.querySelector('[data-no]').onclick=()=>{d.textContent='Отменено: '+p.desc;aiHist.push({role:'assistant',content:'Пользователь отменил: '+p.desc});aiLog('a','Отменено: '+p.desc)};$('ailog').appendChild(d);$('ailog').scrollTop=1e9})}
- catch(e){w.textContent='⚠ '+e}$('aisend').disabled=false}
-aiRender();aiLoad().catch(()=>{});</script></body></html>
+aiLoad().catch(()=>{});</script></body></html>
 
 
 
