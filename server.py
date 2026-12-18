@@ -14,8 +14,13 @@ PORT = 8765
 
 
 def load_config():
-    with open(os.path.join(BASE, "config.json"), encoding="utf-8") as f:
-        return json.load(f)
+    path = os.path.join(BASE, "config.json")
+    try:
+        with open(path, encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        with open(os.path.join(BASE, "config.example.json"), encoding="utf-8") as file:
+            return json.load(file)
 
 
 def ps(cmd, timeout=15):
@@ -139,6 +144,93 @@ def ping_services():
     for (g, t), m in zip(flat, ms):
         out.setdefault(g, []).append({"name": t["name"], "host": t["host"], "ms": m})
     return out
+
+
+STATUS_RESOURCES = [
+    {"id": "steam", "name": "Steam", "host": "store.steampowered.com", "port": 443, "url": "https://store.steampowered.com/", "short": "S", "color": "#1b2838"},
+    {"id": "dota2", "name": "Dota 2", "host": "www.dota2.com", "port": 443, "url": "https://www.dota2.com/", "short": "D2", "color": "#c23e2b"},
+    {"id": "discord", "name": "Discord", "host": "discord.com", "port": 443, "url": "https://discord.com/", "short": "D", "color": "#5865f2"},
+    {"id": "youtube", "name": "YouTube", "host": "www.youtube.com", "port": 443, "url": "https://www.youtube.com/", "short": "▶", "color": "#e62117"},
+    {"id": "vk", "name": "VK", "host": "vk.com", "port": 443, "url": "https://vk.com/", "short": "VK", "color": "#0077ff"},
+    {"id": "telegram", "name": "Telegram", "host": "telegram.org", "port": 443, "url": "https://telegram.org/", "short": "TG", "color": "#24a1de"},
+    {"id": "github", "name": "GitHub", "host": "github.com", "port": 443, "url": "https://github.com/", "short": "GH", "color": "#24292f"},
+    {"id": "twitch", "name": "Twitch", "host": "www.twitch.tv", "port": 443, "url": "https://www.twitch.tv/", "short": "TW", "color": "#9146ff"},
+    {"id": "epic", "name": "Epic Games", "host": "www.epicgames.com", "port": 443, "url": "https://www.epicgames.com/", "short": "E", "color": "#333333"},
+    {"id": "riot", "name": "Riot Games", "host": "www.riotgames.com", "port": 443, "url": "https://www.riotgames.com/", "short": "R", "color": "#d13639"},
+    {"id": "spotify", "name": "Spotify", "host": "open.spotify.com", "port": 443, "url": "https://open.spotify.com/", "short": "S", "color": "#1db954"},
+    {"id": "yandex-music", "name": "Яндекс Музыка", "host": "music.yandex.ru", "port": 443, "url": "https://music.yandex.ru/", "short": "Я", "color": "#ffcc00"},
+    {"id": "netflix", "name": "Netflix", "host": "www.netflix.com", "port": 443, "url": "https://www.netflix.com/", "short": "N", "color": "#e50914"},
+    {"id": "reddit", "name": "Reddit", "host": "www.reddit.com", "port": 443, "url": "https://www.reddit.com/", "short": "R", "color": "#ff4500"},
+]
+STATUS_RESOURCE_BY_ID = {resource["id"]: resource for resource in STATUS_RESOURCES}
+DEFAULT_STATUS_RESOURCE_IDS = ["steam", "dota2", "discord", "youtube"]
+STATUS_SETTINGS_LOCK = threading.Lock()
+
+
+def load_app_settings():
+    path = os.path.join(BASE, "settings.json")
+    try:
+        with open(path, encoding="utf-8") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return {}
+    except json.JSONDecodeError as exc:
+        raise ValueError("settings.json содержит некорректный JSON.") from exc
+    if not isinstance(data, dict):
+        raise ValueError("Настройки должны быть JSON-объектом.")
+    return data
+
+
+def write_app_settings(settings):
+    path = os.path.join(BASE, "settings.json")
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=BASE, delete=False) as file:
+            temp_name = file.name
+            json.dump(settings, file, ensure_ascii=False)
+        os.replace(temp_name, path)
+    finally:
+        if temp_name and os.path.exists(temp_name):
+            os.unlink(temp_name)
+
+
+def status_resources():
+    with STATUS_SETTINGS_LOCK:
+        settings = load_app_settings()
+    selected = settings.get("status_resources", DEFAULT_STATUS_RESOURCE_IDS)
+    if not isinstance(selected, list):
+        raise ValueError("Список выбранных сервисов в settings.json должен быть массивом.")
+    selected = list(dict.fromkeys(item for item in selected if isinstance(item, str) and item in STATUS_RESOURCE_BY_ID))
+    resources = [{**resource, "favicon_url": resource["url"].rstrip("/") + "/favicon.ico"} for resource in STATUS_RESOURCES]
+    return {"resources": resources, "selected": selected}
+
+
+def save_status_resources(selected):
+    if not isinstance(selected, list) or len(selected) > len(STATUS_RESOURCES):
+        raise ValueError("Выберите сервисы из списка.")
+    if any(not isinstance(item, str) or item not in STATUS_RESOURCE_BY_ID for item in selected):
+        raise ValueError("Список содержит неизвестный сервис.")
+    selected = list(dict.fromkeys(selected))
+    with STATUS_SETTINGS_LOCK:
+        settings = load_app_settings()
+        settings["status_resources"] = selected
+        write_app_settings(settings)
+    return {"ok": True, "selected": selected}
+
+
+def sample_status_resources(selected):
+    if not isinstance(selected, list) or len(selected) > len(STATUS_RESOURCES):
+        raise ValueError("Некорректный список сервисов.")
+    if any(not isinstance(item, str) or item not in STATUS_RESOURCE_BY_ID for item in selected):
+        raise ValueError("Список содержит неизвестный сервис.")
+    resources = [STATUS_RESOURCE_BY_ID[item] for item in dict.fromkeys(selected)]
+    with ThreadPoolExecutor(max_workers=min(8, len(resources)) or 1) as executor:
+        results = list(executor.map(lambda resource: tcp_ms(resource["host"], resource["port"]), resources))
+    checked_at = int(time.time())
+    return {"checked_at": checked_at, "items": [
+        {**resource, "ms": ms, "up": ms is not None}
+        for resource, ms in zip(resources, results)
+    ]}
 
 
 SERVICE_SOURCES = {
@@ -786,6 +878,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = self.path.split("?")[0]
+        if p == "/api/status/resources":
+            try:
+                return self.send_json(status_resources())
+            except (OSError, ValueError, TypeError) as exc:
+                return self.send_json({"error": f"Не удалось загрузить список сервисов: {exc}"}, 500)
+        if p == "/api/status/sample":
+            query = parse_qs(urlparse(self.path).query)
+            selected = query.get("ids", [""])[0].split(",") if query.get("ids", [""])[0] else []
+            try:
+                return self.send_json(sample_status_resources(selected))
+            except ValueError as exc:
+                return self.send_json({"error": str(exc)}, 400)
         if p == "/api/news":
             url = parse_qs(urlparse(self.path).query).get("url", [""])[0]
             settings_path = os.path.join(BASE, "settings.json")
@@ -812,18 +916,23 @@ class Handler(BaseHTTPRequestHandler):
             "/api/service-status": lambda: service_status(parse_qs(urlparse(self.path).query).get("host", [""])[0]),
             "/api/exchange": alfa_exchange,
             "/api/events": lambda: events,
-            "/api/settings": lambda: json.load(open(os.path.join(BASE, "settings.json"), encoding="utf-8")) if os.path.isfile(os.path.join(BASE, "settings.json")) else {},
+            "/api/settings": load_app_settings,
             "/api/theme": load_theme,
             "/api/connect": lambda: {"anydesk": load_config().get("anydesk", []), "vpn": load_config().get("vpn", [])},
         }
         if p in routes:
-            return self.send_json(routes[p]())
+            try:
+                return self.send_json(routes[p]())
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                if p in ("/api/hosts", "/api/pingtest", "/api/presets", "/api/connect"):
+                    return self.send_json({"error": f"Не удалось прочитать config.json или проверить сеть ({type(exc).__name__}). Проверьте конфигурацию по config.example.json."}, 500)
+                raise
         f = os.path.join(BASE, "static", "index.html" if p == "/" else p.lstrip("/"))
         if os.path.isfile(f) and os.path.abspath(f).startswith(os.path.join(BASE, "static")):
             with open(f, "rb") as static_file:
                 body = static_file.read()
             self.send_response(200)
-            mt = {"html": "text/html; charset=utf-8", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+            mt = {"html": "text/html; charset=utf-8", "svg": "image/svg+xml; charset=utf-8", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
                   "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp"}.get(f.rsplit(".", 1)[-1].lower(), "application/octet-stream")
             self.send_header("Content-Type", mt)
             self.end_headers()
@@ -840,7 +949,8 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self):
         p = self.path
         origin = self.headers.get("Origin", "")
-        if origin and origin not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
+        port = self.server.server_port
+        if origin and origin not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
             return self.send_error(403)
         n = int(self.headers.get("Content-Length") or 0)
         if p == "/api/bgupload":
@@ -868,9 +978,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(ai.exec_write(body["tool"], body.get("args", {})))
             except Exception as e:
                 return self.send_json({"error": str(e)})
+        if p == "/api/status/resources":
+            if not isinstance(body, dict):
+                return self.send_json({"error": "Ожидается объект со списком выбранных сервисов."}, 400)
+            try:
+                return self.send_json(save_status_resources(body.get("selected")))
+            except ValueError as exc:
+                return self.send_json({"error": str(exc)}, 400)
         if p == "/api/settings":
-            with open(os.path.join(BASE, "settings.json"), "w", encoding="utf-8") as tf:
-                json.dump(body, tf, ensure_ascii=False)
+            if not isinstance(body, dict):
+                return self.send_json({"error": "Настройки должны быть JSON-объектом."}, 400)
+            with STATUS_SETTINGS_LOCK:
+                existing = load_app_settings()
+                if "status_resources" not in body and "status_resources" in existing:
+                    body["status_resources"] = existing["status_resources"]
+                write_app_settings(body)
             return self.send_json({"ok": True})
         if p == "/api/theme":
             if not isinstance(body, dict):

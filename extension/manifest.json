@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "NetPanel Music Bridge",
+  "version": "1.0.0",
+  "description": "Управление воспроизведением в поддерживаемых музыкальных вкладках через NetPanel.",
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "http://localhost:8765/*",
+    "https://music.youtube.com/*",
+    "https://youtube.com/*",
+    "https://*.youtube.com/*",
+    "https://open.spotify.com/*",
+    "https://music.yandex.ru/*",
+    "https://music.yandex.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1:8765/*",
+        "http://localhost:8765/*"
+      ],
+      "js": ["panel-bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://music.youtube.com/*",
+        "https://youtube.com/*",
+        "https://*.youtube.com/*",
+        "https://open.spotify.com/*",
+        "https://music.yandex.ru/*",
+        "https://music.yandex.com/*"
+      ],
+      "js": ["site-agent.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

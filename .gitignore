@@ -2,15 +2,19 @@
 /*
 !/.gitignore
 !/README.md
+!/PRODUCT.md
+!/DESIGN.md
 !/requirements.txt
 !/config.example.json
 !/server.py
 !/test_dns.py
 !/test_service_status.py
+!/test_status_dashboard.py
 !/test_exchange.py
 !/news.py
 !/test_news.py
 !/test_news_ui.js
+!/test_music_extension.js
 !/test_theme_ui.js
 !/test_theme.py
 !/test_theme_browser.py
@@ -19,3 +23,6 @@
 !/static/
 /static/*
 !/static/index.html
+!/static/forest.svg
+!/extension/
+!/extension/*

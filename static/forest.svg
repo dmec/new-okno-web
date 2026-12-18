@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#15131c"/>
+      <stop offset=".48" stop-color="#110b13"/>
+      <stop offset="1" stop-color="#090a10"/>
+    </linearGradient>
+    <radialGradient id="ember">
+      <stop stop-color="#c92942" stop-opacity=".82"/>
+      <stop offset="1" stop-color="#c92942" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bark" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#08090e"/>
+      <stop offset=".55" stop-color="#17101a"/>
+      <stop offset="1" stop-color="#090a10"/>
+    </linearGradient>
+    <g id="leaf" fill="#d52d49">
+      <path d="M0 0C11-18 25-16 29-8 26 5 13 13 0 0Z"/>
+      <path d="M1 0 24-8" fill="none" stroke="#f25967" stroke-width="1.5" opacity=".65"/>
+    </g>
+    <g id="leaf2" fill="#a51f39">
+      <path d="M0 0C8-16 21-15 24-7 21 5 10 11 0 0Z"/>
+      <path d="M1 0 20-7" fill="none" stroke="#ee5260" stroke-width="1.2" opacity=".55"/>
+    </g>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#ground)"/>
+  <ellipse cx="1530" cy="210" rx="540" ry="370" fill="url(#ember)" opacity=".55"/>
+  <ellipse cx="150" cy="170" rx="430" ry="350" fill="url(#ember)" opacity=".34"/>
+  <path d="M0 0h410c-48 141-85 295-88 468-4 221 52 402 112 612H0Z" fill="#08090f" opacity=".92"/>
+  <path d="M1920 0h-300c35 172 26 330-14 495-40 167-89 350-116 585h430Z" fill="#08090f" opacity=".78"/>
+  <g fill="none" stroke="#090a10" stroke-linecap="round">
+    <path d="M90 110C260 240 350 340 520 520M220 206C370 218 469 241 595 307M152 280C315 316 408 398 487 484" stroke-width="38"/>
+    <path d="M1790 72c-120 128-238 260-318 421m225-221c-120-12-206 5-306 69m228 41c-98 28-186 91-253 179" stroke-width="34"/>
+    <path d="M620 0c-27 188-24 304 18 452M1410 0c35 157 19 286-34 434" stroke-width="54"/>
+  </g>
+  <g fill="none" stroke="#25111b" stroke-linecap="round" opacity=".8">
+    <path d="M62 105C213 227 332 342 490 492M178 219c136-1 250 35 360 96m-416-18c128 40 214 103 305 198" stroke-width="8"/>
+    <path d="M1840 95c-109 139-202 258-299 437m203-248c-98 4-184 37-267 94m210 41c-100 42-172 104-236 186" stroke-width="7"/>
+  </g>
+  <g opacity=".9">
+    <use href="#leaf" transform="translate(72 90) rotate(25) scale(2.2)"/>
+    <use href="#leaf2" transform="translate(150 180) rotate(-12) scale(1.8)"/>
+    <use href="#leaf" transform="translate(236 119) rotate(55) scale(2.4)"/>
+    <use href="#leaf2" transform="translate(310 254) rotate(14) scale(1.9)"/>
+    <use href="#leaf" transform="translate(416 201) rotate(74) scale(2.1)"/>
+    <use href="#leaf2" transform="translate(530 295) rotate(37) scale(1.7)"/>
+    <use href="#leaf" transform="translate(163 380) rotate(18) scale(2.1)"/>
+    <use href="#leaf2" transform="translate(293 431) rotate(64) scale(2.2)"/>
+    <use href="#leaf" transform="translate(391 350) rotate(-20) scale(1.9)"/>
+    <use href="#leaf2" transform="translate(1750 86) rotate(148) scale(2.4)"/>
+    <use href="#leaf" transform="translate(1665 175) rotate(170) scale(2.1)"/>
+    <use href="#leaf2" transform="translate(1550 136) rotate(122) scale(2.5)"/>
+    <use href="#leaf" transform="translate(1813 264) rotate(198) scale(2.2)"/>
+    <use href="#leaf2" transform="translate(1697 352) rotate(157) scale(1.9)"/>
+    <use href="#leaf" transform="translate(1580 410) rotate(192) scale(2.3)"/>
+    <use href="#leaf2" transform="translate(1478 300) rotate(139) scale(1.8)"/>
+    <use href="#leaf" transform="translate(1380 204) rotate(168) scale(1.7)"/>
+    <use href="#leaf2" transform="translate(477 70) rotate(36) scale(1.6)"/>
+    <use href="#leaf" transform="translate(1240 84) rotate(146) scale(1.6)"/>
+    <use href="#leaf2" transform="translate(1060 67) rotate(162) scale(1.4)"/>
+  </g>
+  <g fill="#f04a5d" opacity=".48">
+    <circle cx="87" cy="275" r="5"/><circle cx="360" cy="119" r="4"/>
+    <circle cx="430" cy="421" r="5"/><circle cx="1762" cy="196" r="5"/>
+    <circle cx="1500" cy="93" r="4"/><circle cx="1640" cy="465" r="4"/>
+  </g>
+</svg>

@@ -99,5 +99,33 @@ function panel({server = {}, local = new Map(), lite = false, load, post} = {}) 
   const badLocal = panel({local:new Map([['theme','invalid JSON']]), server:{accent:'#123456'}});
   await tick();
   assert.equal(badLocal.styles['--accent'], '#123456');
+  const glass = panel(); await tick();
+  glass.context.setPreset('Жидкое стекло');
+  assert.equal(glass.styles['--blur'], '22px');
+  assert.match(glass.elements['user-theme-css'].textContent, /border-color/);
+  await glass.context.saveTheme();
+  assert.equal(glass.server.glow, true);
+
+  const custom = panel(); await tick();
+  custom.elements['theme-custom-css'].input({target:{value:'#app .card{border-radius:18px}'}});
+  assert.match(custom.elements['user-theme-css'].textContent, /18px/);
+  await custom.context.saveTheme();
+  assert.equal(custom.server.customCss, '#app .card{border-radius:18px}');
+  custom.elements['theme-custom-css'].input({target:{value:'@import "https://example.test/theme.css";'}});
+  assert.equal(custom.server.customCss, '#app .card{border-radius:18px}');
+  assert.match(custom.elements['theme-status'].textContent, /Проверьте CSS/);
+  custom.elements['theme-custom-css'].input({target:{value:'x'.repeat(12001)}});
+  assert.equal(custom.server.customCss, '#app .card{border-radius:18px}');
+  assert.match(custom.elements['theme-status'].textContent, /Проверьте CSS/);
+
+  const invalidImport = panel(); await tick();
+  invalidImport.context.promptValue = JSON.stringify({customCss:'body{background:url(https://example.test/a.png)}'});
+  invalidImport.context.importTheme();
+  assert.match(invalidImport.elements['theme-status'].textContent, /пользовательский CSS/);
+  const unsafeSaved = panel({server:{accent:'#abcdef',customCss:'@import "https://example.test/theme.css";'}});
+  await tick();
+  assert.equal(unsafeSaved.styles['--accent'], '#abcdef', 'invalid saved CSS must not prevent other theme settings');
+  assert.equal(unsafeSaved.elements['user-theme-css'].textContent, '');
+  assert.match(unsafeSaved.elements['theme-status'].textContent, /Проверьте CSS/);
   console.log('Theme UI checks passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
